@@ -1,0 +1,48 @@
+
+name: Build BitNet CPU Docker Image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build pinned BitNet CPU runtime
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout builder configuration
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build BitNet CPU image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64
+          tags: bitnet-cpu:remote
+          load: true
+          push: false
+          no-cache: true
+
+      - name: Export Docker image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker save bitnet-cpu:remote | gzip -1 > bitnet-cpu-image.tar.gz
+          test -s bitnet-cpu-image.tar.gz
+          ls -lh bitnet-cpu-image.tar.gz
+
+      - name: Upload Docker image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bitnet-cpu-linux-amd64
+          path: bitnet-cpu-image.tar.gz
+          if-no-files-found: error
+          retention-days: 7
