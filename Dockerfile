@@ -31,13 +31,6 @@ RUN test "$(grep -Fc 'LLM_FFN_SILU, LLM_FFN_PAR, il);' /src/3rdparty/llama.cpp/s
     && sed -i 's/LLM_FFN_SILU, LLM_FFN_PAR, il);/model.arch == LLM_ARCH_BITNET_B158 ? LLM_FFN_RELU_SQR : LLM_FFN_SILU, LLM_FFN_PAR, il);/' /src/3rdparty/llama.cpp/src/models/bitnet.cpp \
     && grep -n 'LLM_FFN_RELU_SQR' /src/3rdparty/llama.cpp/src/models/bitnet.cpp
 
-# Correct the FFN activation for Microsoft's BitNet-b1.58-2B-4T model.
-RUN test "$(grep -Fc 'LLM_FFN_SILU, LLM_FFN_PAR, il);' 3rdparty/llama.cpp/src/models/bitnet.cpp)" -eq 1 \
-    && sed -i 's/LLM_FFN_SILU, LLM_FFN_PAR, il);/LLM_FFN_RELU_SQR, LLM_FFN_PAR, il);/' \
-       3rdparty/llama.cpp/src/models/bitnet.cpp \
-    && grep -F 'LLM_FFN_RELU_SQR, LLM_FFN_PAR, il);' \
-       3rdparty/llama.cpp/src/models/bitnet.cpp
-
 RUN cmake -S . -B build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_COMPILER=clang-18 \
@@ -71,4 +64,4 @@ RUN ldd /usr/local/bin/llama-server \
 
 EXPOSE 8080
 
-CMD ["llama-server", "-m", "/app/models/BitNet-b1.58-2B-4T/ggml-model-i2_s.gguf", "-ngl", "0", "-c", "2048", "-t", "2", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["llama-server", "-m", "/app/models/BitNet-b1.58-2B-4T/ggml-model-i2_s.gguf", "-ngl", "0", "-c", "2048", "-t", "2", "--override-kv", "tokenizer.ggml.pre=str:llama-bpe", "--host", "0.0.0.0", "--port", "8080"]
