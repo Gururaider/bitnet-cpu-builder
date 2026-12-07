@@ -27,6 +27,13 @@ RUN git clone https://github.com/microsoft/BitNet.git /src \
 
 WORKDIR /src
 
+# Correct the FFN activation for Microsoft's BitNet-b1.58-2B-4T model.
+RUN test "$(grep -Fc 'LLM_FFN_SILU, LLM_FFN_PAR, il);' 3rdparty/llama.cpp/src/models/bitnet.cpp)" -eq 1 \
+    && sed -i 's/LLM_FFN_SILU, LLM_FFN_PAR, il);/LLM_FFN_RELU_SQR, LLM_FFN_PAR, il);/' \
+       3rdparty/llama.cpp/src/models/bitnet.cpp \
+    && grep -F 'LLM_FFN_RELU_SQR, LLM_FFN_PAR, il);' \
+       3rdparty/llama.cpp/src/models/bitnet.cpp
+
 RUN cmake -S . -B build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_COMPILER=clang-18 \
