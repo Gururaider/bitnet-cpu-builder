@@ -40,7 +40,7 @@ RUN cmake -S . -B build -G Ninja \
     -DBUILD_SHARED_LIBS=OFF \
     -DLLAMA_BUILD_COMMON=ON \
     -DLLAMA_BUILD_TOOLS=ON \
-    -DLLAMA_BUILD_EXAMPLES=OFF \
+    -DLLAMA_BUILD_EXAMPLES=ON \
     -DLLAMA_BUILD_TESTS=OFF \
     -DLLAMA_CURL=ON \
     && cmake --build build --config Release --target llama-server llama-cli --parallel 4 \
