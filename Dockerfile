@@ -43,7 +43,7 @@ RUN cmake -S . -B build -G Ninja \
     -DLLAMA_BUILD_EXAMPLES=OFF \
     -DLLAMA_BUILD_TESTS=OFF \
     -DLLAMA_CURL=ON \
-    && cmake --build build --config Release --target llama-server --parallel 4 \
+    && cmake --build build --config Release --target llama-server llama-cli --parallel 4 \
     && test -x build/bin/llama-server
 
 FROM ubuntu:24.04 AS runtime
@@ -58,6 +58,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /src/build/bin/llama-server /usr/local/bin/llama-server
+
+COPY --from=builder /src/build/bin/llama-cli /usr/local/bin/llama-cli
 
 RUN ldd /usr/local/bin/llama-server \
     && ! ldd /usr/local/bin/llama-server | grep -q "not found"
