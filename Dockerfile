@@ -61,11 +61,18 @@ old_tail_acc = """                accula = _mm256_add_epi16(accula, _mm256_add_e
 """
 new_tail_acc = new_main_acc
 
+old_main_reduce = """            accu = _mm256_add_epi32(_mm256_madd_epi16(accu32, one16), accu);
+"""
+old_tail_reduce = """            accu = _mm256_add_epi32(accu, _mm256_madd_epi16(accula, one16));
+"""
+
 checks = [
     (old_main, 1),
     (old_main_acc, 1),
     (old_tail, 1),
     (old_tail_acc, 1),
+    (old_main_reduce, 1),
+    (old_tail_reduce, 1),
 ]
 
 for old, expected in checks:
@@ -77,6 +84,8 @@ s = s.replace(old_main, new_main)
 s = s.replace(old_main_acc, new_main_acc)
 s = s.replace(old_tail, new_tail)
 s = s.replace(old_tail_acc, new_tail_acc)
+s = s.replace(old_main_reduce, "")
+s = s.replace(old_tail_reduce, "")
 
 if s.count("__m256i sum16 = _mm256_add_epi16(") != 2:
     raise SystemExit("Verification failed: expected exactly two sum16 blocks")
