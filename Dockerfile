@@ -96,6 +96,64 @@ p.write_text(s)
 print("I2_S AVX2 GEMV overflow patch applied and verified.")
 PY
 
+
+RUN python3 - <<'PY'
+from pathlib import Path
+
+p = Path("/src/3rdparty/llama.cpp/ggml/src/ggml-cpu/llamafile/sgemm.cpp")
+s = p.read_text()
+
+marker = "bool\nllamafile_sgemm_i2s("
+if s.count(marker) != 1:
+    raise SystemExit("Expected exactly one llamafile_sgemm_i2s function")
+
+start = s.index(marker)
+brace = s.index("{", start)
+
+depth = 0
+end = None
+
+for i in range(brace, len(s)):
+    if s[i] == "{":
+        depth += 1
+    elif s[i] == "}":
+        depth -= 1
+        if depth == 0:
+            end = i + 1
+            break
+
+if end is None:
+    raise SystemExit("Could not locate function boundary")
+
+signature = s[start:brace].rstrip()
+
+replacement = signature + """ {
+    (void)params;
+    (void)m;
+    (void)n;
+    (void)k;
+    (void)A;
+    (void)lda;
+    (void)B;
+    (void)ldb;
+    (void)C;
+    (void)ldc;
+    (void)act_scales;
+    (void)act_sums;
+    (void)weight_scale;
+    return false;
+}"""
+
+s = s[:start] + replacement + s[end:]
+
+if "return false;" not in s[start:start + len(replacement)]:
+    raise SystemExit("Fallback patch verification failed")
+
+p.write_text(s)
+print("I2_S fused AVX2 kernel bypass applied and verified.")
+PY
+
+
 RUN cmake -S . -B build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_COMPILER=clang-18 \
