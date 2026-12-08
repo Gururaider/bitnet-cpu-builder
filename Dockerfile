@@ -33,67 +33,74 @@ RUN test "$(grep -Fc 'LLM_FFN_SILU, LLM_FFN_PAR, il);' /src/3rdparty/llama.cpp/s
     && grep -n 'LLM_FFN_RELU_SQR' /src/3rdparty/llama.cpp/src/models/bitnet.cpp
 
 
+
 RUN python3 - <<'PY'
 from pathlib import Path
+import re
 
-p = Path("/src/3rdparty/llama.cpp/ggml/src/ggml-cpu/quants.c")
+p = Path("/src/3rdparty/llama.cpp/ggml/src/ggml-cpu/llamafile/sgemm.cpp")
 s = p.read_text()
 
-old_main = """            __m256i accu32 = _mm256_setzero_si256();
-"""
-new_main = ""
+matches = list(re.finditer(
+    r'\bbool\s+llamafile_sgemm_i2s\s*\(',
+    s
+))
 
-old_main_acc = """                accu32 = _mm256_add_epi16(accu32, _mm256_add_epi16(xq8_0, xq8_1));
-                accu32 = _mm256_add_epi16(accu32, _mm256_add_epi16(xq8_2, xq8_3));
-"""
-new_main_acc = """                __m256i sum16 = _mm256_add_epi16(
-                    _mm256_add_epi16(xq8_0, xq8_1),
-                    _mm256_add_epi16(xq8_2, xq8_3));
-                accu = _mm256_add_epi32(accu, _mm256_madd_epi16(sum16, one16));
-"""
+if len(matches) != 1:
+    raise SystemExit(
+        f"Expected exactly one function definition; found {len(matches)}"
+    )
 
-old_tail = """            __m256i accula = _mm256_setzero_si256();
-"""
-new_tail = ""
+start = matches[0].start()
+brace = s.index("{", matches[0].end())
 
-old_tail_acc = """                accula = _mm256_add_epi16(accula, _mm256_add_epi16(xq8_0, xq8_1));
-                accula = _mm256_add_epi16(accula, _mm256_add_epi16(xq8_2, xq8_3));
-"""
-new_tail_acc = new_main_acc
+depth = 0
+end = None
 
-old_main_reduce = """            accu = _mm256_add_epi32(_mm256_madd_epi16(accu32, one16), accu);
-"""
-old_tail_reduce = """            accu = _mm256_add_epi32(accu, _mm256_madd_epi16(accula, one16));
-"""
+for i in range(brace, len(s)):
+    if s[i] == "{":
+        depth += 1
+    elif s[i] == "}":
+        depth -= 1
+        if depth == 0:
+            end = i + 1
+            break
 
-checks = [
-    (old_main, 1),
-    (old_main_acc, 1),
-    (old_tail, 1),
-    (old_tail_acc, 1),
-    (old_main_reduce, 1),
-    (old_tail_reduce, 1),
-]
+if end is None:
+    raise SystemExit("Could not locate function boundary")
 
-for old, expected in checks:
-    actual = s.count(old)
-    if actual != expected:
-        raise SystemExit(f"Expected {expected} occurrence(s), found {actual}: {old!r}")
+signature = s[start:brace].rstrip()
 
-s = s.replace(old_main, new_main)
-s = s.replace(old_main_acc, new_main_acc)
-s = s.replace(old_tail, new_tail)
-s = s.replace(old_tail_acc, new_tail_acc)
-s = s.replace(old_main_reduce, "")
-s = s.replace(old_tail_reduce, "")
+replacement = signature + """ {
+    (void)params;
+    (void)m;
+    (void)n;
+    (void)k;
+    (void)A;
+    (void)lda;
+    (void)B;
+    (void)ldb;
+    (void)C;
+    (void)ldc;
+    (void)act_scales;
+    (void)act_sums;
+    (void)weight_scale;
+    return false;
+}"""
 
-if s.count("__m256i sum16 = _mm256_add_epi16(") != 2:
-    raise SystemExit("Verification failed: expected exactly two sum16 blocks")
-if s.count("_mm256_madd_epi16(sum16, one16)") != 2:
-    raise SystemExit("Verification failed: expected exactly two widened accumulations")
+s = s[:start] + replacement + s[end:]
+
+check = re.search(
+    r'\bbool\s+llamafile_sgemm_i2s\s*\([^)]*\)\s*\{[^}]*return false;',
+    s,
+    re.S
+)
+
+if not check:
+    raise SystemExit("Fallback patch verification failed")
 
 p.write_text(s)
-print("I2_S AVX2 GEMV overflow patch applied and verified.")
+print("I2_S fused AVX2 kernel bypass applied and verified.")
 PY
 
 
