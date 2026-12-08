@@ -17,6 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libcurl4-openssl-dev \
     ninja-build \
     pkg-config \
+    python3 \
     && rm -rf /var/lib/apt/lists/*
 
 RUN git clone https://github.com/microsoft/BitNet.git /src \
