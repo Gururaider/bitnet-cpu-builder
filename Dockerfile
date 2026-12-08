@@ -31,13 +31,60 @@ RUN test "$(grep -Fc 'LLM_FFN_SILU, LLM_FFN_PAR, il);' /src/3rdparty/llama.cpp/s
     && sed -i 's/LLM_FFN_SILU, LLM_FFN_PAR, il);/model.arch == LLM_ARCH_BITNET_B158 ? LLM_FFN_RELU_SQR : LLM_FFN_SILU, LLM_FFN_PAR, il);/' /src/3rdparty/llama.cpp/src/models/bitnet.cpp \
     && grep -n 'LLM_FFN_RELU_SQR' /src/3rdparty/llama.cpp/src/models/bitnet.cpp
 
-COPY i2s-gemv-overflow.patch /tmp/i2s-gemv-overflow.patch
 
-RUN test -s /tmp/i2s-gemv-overflow.patch \
-    && git -C /src/3rdparty/llama.cpp apply --check --unidiff-zero /tmp/i2s-gemv-overflow.patch \
-    && git -C /src/3rdparty/llama.cpp apply --unidiff-zero /tmp/i2s-gemv-overflow.patch \
-    && test "$(grep -Fc '__m256i sum16 = _mm256_add_epi16(' /src/3rdparty/llama.cpp/ggml/src/ggml-cpu/quants.c)" -eq 2 \
-    && test "$(grep -Fc '_mm256_madd_epi16(sum16, one16)' /src/3rdparty/llama.cpp/ggml/src/ggml-cpu/quants.c)" -eq 2
+RUN python3 - <<'PY'
+from pathlib import Path
+
+p = Path("/src/3rdparty/llama.cpp/ggml/src/ggml-cpu/quants.c")
+s = p.read_text()
+
+old_main = """            __m256i accu32 = _mm256_setzero_si256();
+"""
+new_main = ""
+
+old_main_acc = """                accu32 = _mm256_add_epi16(accu32, _mm256_add_epi16(xq8_0, xq8_1));
+                accu32 = _mm256_add_epi16(accu32, _mm256_add_epi16(xq8_2, xq8_3));
+"""
+new_main_acc = """                __m256i sum16 = _mm256_add_epi16(
+                    _mm256_add_epi16(xq8_0, xq8_1),
+                    _mm256_add_epi16(xq8_2, xq8_3));
+                accu = _mm256_add_epi32(accu, _mm256_madd_epi16(sum16, one16));
+"""
+
+old_tail = """            __m256i accula = _mm256_setzero_si256();
+"""
+new_tail = ""
+
+old_tail_acc = """                accula = _mm256_add_epi16(accula, _mm256_add_epi16(xq8_0, xq8_1));
+                accula = _mm256_add_epi16(accula, _mm256_add_epi16(xq8_2, xq8_3));
+"""
+new_tail_acc = new_main_acc
+
+checks = [
+    (old_main, 1),
+    (old_main_acc, 1),
+    (old_tail, 1),
+    (old_tail_acc, 1),
+]
+
+for old, expected in checks:
+    actual = s.count(old)
+    if actual != expected:
+        raise SystemExit(f"Expected {expected} occurrence(s), found {actual}: {old!r}")
+
+s = s.replace(old_main, new_main)
+s = s.replace(old_main_acc, new_main_acc)
+s = s.replace(old_tail, new_tail)
+s = s.replace(old_tail_acc, new_tail_acc)
+
+if s.count("__m256i sum16 = _mm256_add_epi16(") != 2:
+    raise SystemExit("Verification failed: expected exactly two sum16 blocks")
+if s.count("_mm256_madd_epi16(sum16, one16)") != 2:
+    raise SystemExit("Verification failed: expected exactly two widened accumulations")
+
+p.write_text(s)
+print("I2_S AVX2 GEMV overflow patch applied and verified.")
+PY
 
 RUN cmake -S . -B build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
