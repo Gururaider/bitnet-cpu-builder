@@ -34,8 +34,8 @@ RUN test "$(grep -Fc 'LLM_FFN_SILU, LLM_FFN_PAR, il);' /src/3rdparty/llama.cpp/s
 COPY i2s-gemv-overflow.patch /tmp/i2s-gemv-overflow.patch
 
 RUN test -s /tmp/i2s-gemv-overflow.patch \
-    && git -C /src/3rdparty/llama.cpp apply --check /tmp/i2s-gemv-overflow.patch \
-    && git -C /src/3rdparty/llama.cpp apply /tmp/i2s-gemv-overflow.patch \
+    && git -C /src/3rdparty/llama.cpp apply --check --unidiff-zero /tmp/i2s-gemv-overflow.patch \
+    && git -C /src/3rdparty/llama.cpp apply --unidiff-zero /tmp/i2s-gemv-overflow.patch \
     && test "$(grep -Fc '__m256i sum16 = _mm256_add_epi16(' /src/3rdparty/llama.cpp/ggml/src/ggml-cpu/quants.c)" -eq 2 \
     && test "$(grep -Fc '_mm256_madd_epi16(sum16, one16)' /src/3rdparty/llama.cpp/ggml/src/ggml-cpu/quants.c)" -eq 2
 
