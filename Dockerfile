@@ -202,9 +202,11 @@ COPY --from=builder /src/build/bin/llama-server /usr/local/bin/llama-server
 
 COPY --from=builder /src/build/bin/llama-cli /usr/local/bin/llama-cli
 
+COPY bitnet-chat-template.jinja /app/bitnet-chat-template.jinja
+
 RUN ldd /usr/local/bin/llama-server \
     && ! ldd /usr/local/bin/llama-server | grep -q "not found"
 
 EXPOSE 8080
 
-CMD ["llama-server", "-m", "/app/models/BitNet-b1.58-2B-4T/ggml-model-i2_s.gguf", "-ngl", "0", "-c", "2048", "-t", "2", "--override-kv", "tokenizer.ggml.pre=str:llama-bpe", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["llama-server", "-m", "/app/models/BitNet-b1.58-2B-4T/ggml-model-i2_s.gguf", "-ngl", "0", "-c", "2048", "-t", "2", "--override-kv", "tokenizer.ggml.pre=str:llama-bpe", "--jinja", "--chat-template-file", "/app/bitnet-chat-template.jinja", "--host", "0.0.0.0", "--port", "8080"]
