@@ -33,6 +33,72 @@ RUN test "$(grep -Fc 'LLM_FFN_SILU, LLM_FFN_PAR, il);' /src/3rdparty/llama.cpp/s
     && grep -n 'LLM_FFN_RELU_SQR' /src/3rdparty/llama.cpp/src/models/bitnet.cpp
 
 
+RUN python3 - <<'PY'
+from pathlib import Path
+
+p = Path("/src/3rdparty/llama.cpp/ggml/src/ggml-cpu/quants.c")
+s = p.read_text()
+
+old_main = """            __m256i accu32 = _mm256_setzero_si256();
+"""
+new_main = ""
+
+old_main_acc = """                accu32 = _mm256_add_epi16(accu32, _mm256_add_epi16(xq8_0, xq8_1));
+                accu32 = _mm256_add_epi16(accu32, _mm256_add_epi16(xq8_2, xq8_3));
+"""
+new_main_acc = """                __m256i sum16 = _mm256_add_epi16(
+                    _mm256_add_epi16(xq8_0, xq8_1),
+                    _mm256_add_epi16(xq8_2, xq8_3));
+                accu = _mm256_add_epi32(accu, _mm256_madd_epi16(sum16, one16));
+"""
+
+old_tail = """            __m256i accula = _mm256_setzero_si256();
+"""
+new_tail = ""
+
+old_tail_acc = """                accula = _mm256_add_epi16(accula, _mm256_add_epi16(xq8_0, xq8_1));
+                accula = _mm256_add_epi16(accula, _mm256_add_epi16(xq8_2, xq8_3));
+"""
+new_tail_acc = new_main_acc
+
+old_main_reduce = """            accu = _mm256_add_epi32(_mm256_madd_epi16(accu32, one16), accu);
+"""
+old_tail_reduce = """            accu = _mm256_add_epi32(accu, _mm256_madd_epi16(accula, one16));
+"""
+
+checks = [
+    (old_main, 1),
+    (old_main_acc, 1),
+    (old_tail, 1),
+    (old_tail_acc, 1),
+    (old_main_reduce, 1),
+    (old_tail_reduce, 1),
+]
+
+for old, expected in checks:
+    actual = s.count(old)
+    if actual != expected:
+        raise SystemExit(
+            f"Expected {expected} occurrence(s), found {actual}: {old!r}"
+        )
+
+s = s.replace(old_main, new_main)
+s = s.replace(old_main_acc, new_main_acc)
+s = s.replace(old_tail, new_tail)
+s = s.replace(old_tail_acc, new_tail_acc)
+s = s.replace(old_main_reduce, "")
+s = s.replace(old_tail_reduce, "")
+
+if s.count("__m256i sum16 = _mm256_add_epi16(") != 2:
+    raise SystemExit("Verification failed: expected exactly two sum16 blocks")
+
+if s.count("_mm256_madd_epi16(sum16, one16)") != 2:
+    raise SystemExit("Verification failed: expected exactly two widened accumulations")
+
+p.write_text(s)
+print("I2_S AVX2 GEMV overflow patch applied and verified.")
+PY
+
 
 RUN python3 - <<'PY'
 from pathlib import Path
@@ -103,62 +169,6 @@ p.write_text(s)
 print("I2_S fused AVX2 kernel bypass applied and verified.")
 PY
 
-
-RUN python3 - <<'PY'
-from pathlib import Path
-
-p = Path("/src/3rdparty/llama.cpp/ggml/src/ggml-cpu/llamafile/sgemm.cpp")
-s = p.read_text()
-
-marker = "bool\nllamafile_sgemm_i2s("
-if s.count(marker) != 1:
-    raise SystemExit("Expected exactly one llamafile_sgemm_i2s function")
-
-start = s.index(marker)
-brace = s.index("{", start)
-
-depth = 0
-end = None
-
-for i in range(brace, len(s)):
-    if s[i] == "{":
-        depth += 1
-    elif s[i] == "}":
-        depth -= 1
-        if depth == 0:
-            end = i + 1
-            break
-
-if end is None:
-    raise SystemExit("Could not locate function boundary")
-
-signature = s[start:brace].rstrip()
-
-replacement = signature + """ {
-    (void)params;
-    (void)m;
-    (void)n;
-    (void)k;
-    (void)A;
-    (void)lda;
-    (void)B;
-    (void)ldb;
-    (void)C;
-    (void)ldc;
-    (void)act_scales;
-    (void)act_sums;
-    (void)weight_scale;
-    return false;
-}"""
-
-s = s[:start] + replacement + s[end:]
-
-if "return false;" not in s[start:start + len(replacement)]:
-    raise SystemExit("Fallback patch verification failed")
-
-p.write_text(s)
-print("I2_S fused AVX2 kernel bypass applied and verified.")
-PY
 
 
 RUN cmake -S . -B build -G Ninja \
