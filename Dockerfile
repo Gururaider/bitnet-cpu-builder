@@ -31,6 +31,14 @@ RUN test "$(grep -Fc 'LLM_FFN_SILU, LLM_FFN_PAR, il);' /src/3rdparty/llama.cpp/s
     && sed -i 's/LLM_FFN_SILU, LLM_FFN_PAR, il);/model.arch == LLM_ARCH_BITNET_B158 ? LLM_FFN_RELU_SQR : LLM_FFN_SILU, LLM_FFN_PAR, il);/' /src/3rdparty/llama.cpp/src/models/bitnet.cpp \
     && grep -n 'LLM_FFN_RELU_SQR' /src/3rdparty/llama.cpp/src/models/bitnet.cpp
 
+COPY i2s-gemv-overflow.patch /tmp/i2s-gemv-overflow.patch
+
+RUN test -s /tmp/i2s-gemv-overflow.patch \
+    && git -C /src/3rdparty/llama.cpp apply --check /tmp/i2s-gemv-overflow.patch \
+    && git -C /src/3rdparty/llama.cpp apply /tmp/i2s-gemv-overflow.patch \
+    && test "$(grep -Fc '__m256i sum16 = _mm256_add_epi16(' /src/3rdparty/llama.cpp/ggml/src/ggml-cpu/quants.c)" -eq 2 \
+    && test "$(grep -Fc '_mm256_madd_epi16(sum16, one16)' /src/3rdparty/llama.cpp/ggml/src/ggml-cpu/quants.c)" -eq 2
+
 RUN cmake -S . -B build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_COMPILER=clang-18 \
