@@ -117,6 +117,37 @@ The repository includes:
 
 Do not expose the inference server or adapter directly to untrusted networks without appropriate security controls.
 
+## Pull the published Docker image
+
+The latest Linux AMD64 CPU image is publicly available on GitHub Container Registry (GHCR).
+
+```powershell
+docker pull ghcr.io/gururaider/bitnet-cpu-builder:latest
+```
+
+Run the image with your local BitNet model directory mounted read-only:
+
+```powershell
+docker run -d `
+  --name bitnet-cpu `
+  --restart unless-stopped `
+  --memory 4g `
+  --cpus 2 `
+  -p 127.0.0.1:8092:8080 `
+  -v "C:\path\to\models:/app/models:ro" `
+  ghcr.io/gururaider/bitnet-cpu-builder:latest
+```
+
+Replace `C:\path\to\models` with the directory containing the `BitNet-b1.58-2B-4T` model folder.
+
+Check the backend health:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8092/health
+```
+
+**Note:** The example creates a new container named `bitnet-cpu` and uses port `8092`. Choose another available host port if that port is already occupied.
+
 ## Acknowledgements
 
 - [Microsoft BitNet](https://github.com/microsoft/BitNet)
