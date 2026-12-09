@@ -29,9 +29,21 @@ This project is independent of FreeLLMAPI, LiteLLM, ComfyUI and NCNN.
 ## Requirements
 
 - Windows with PowerShell.
-- Python interpreter with FastAPI and Uvicorn installed.
+- Python 3.10 or newer.
+- Runtime dependencies installed from `requirements.txt`.
 - A running BitNet inference server exposing `/health`, `/completion` and `/v1/chat/completions`.
 - A valid bearer token in the configured token file.
+
+Install the runtime dependencies in a virtual environment:
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+If the `py` launcher is unavailable, create the environment with your installed Python executable instead. Configure `BITNET_PYTHON` to point to the environment's `python.exe` before running the startup script.
+
+The dependency file pins FastAPI and Uvicorn. The adapter uses Python's standard library for upstream HTTP requests; no additional HTTP client package is required at runtime.
 
 The startup script uses the interpreter configured by the `BITNET_PYTHON` environment variable. If it is unset, the script uses `python` from `PATH`.
 
