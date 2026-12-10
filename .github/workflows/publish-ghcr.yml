@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   publish:
-    name: Build and publish Linux AMD64 image
+    name: Build, publish, and scan Linux AMD64 image
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -67,3 +67,33 @@ jobs:
           subject-name: ghcr.io/gururaider/bitnet-cpu-builder
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
+
+      - name: Generate downloadable SPDX SBOM for published image
+        uses: anchore/sbom-action@v0
+        with:
+          image: ghcr.io/gururaider/bitnet-cpu-builder@${{ steps.build.outputs.digest }}
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ secrets.GITHUB_TOKEN }}
+          format: spdx-json
+          output-file: bitnet-cpu-builder-sbom.spdx.json
+          artifact-name: bitnet-cpu-builder-image-sbom
+          upload-artifact: true
+          upload-release-assets: false
+
+      - name: Scan SPDX SBOM for known vulnerabilities
+        uses: anchore/scan-action@v7
+        with:
+          sbom: bitnet-cpu-builder-sbom.spdx.json
+          fail-build: false
+          severity-cutoff: high
+          output-format: table
+          output-file: grype-sbom-scan.txt
+
+      - name: Upload vulnerability scan report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bitnet-cpu-builder-vulnerability-scan
+          path: grype-sbom-scan.txt
+          if-no-files-found: warn
+          retention-days: 30
