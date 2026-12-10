@@ -108,7 +108,7 @@ p = Path("/src/3rdparty/llama.cpp/ggml/src/ggml-cpu/llamafile/sgemm.cpp")
 s = p.read_text()
 
 matches = list(re.finditer(
-    r'\bbool\s+llamafile_sgemm_i2s\s*\(',
+    r'\\bbool\\s+llamafile_sgemm_i2s\\s*\\(',
     s
 ))
 
@@ -157,7 +157,7 @@ replacement = signature + """ {
 s = s[:start] + replacement + s[end:]
 
 check = re.search(
-    r'\bbool\s+llamafile_sgemm_i2s\s*\([^)]*\)\s*\{[^}]*return false;',
+    r'\\bbool\\s+llamafile_sgemm_i2s\\s*\\([^)]*\\)\\s*\\{[^}]*return false;',
     s,
     re.S
 )
@@ -191,11 +191,14 @@ FROM ubuntu:24.04 AS runtime
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates \
-    libcurl4 \
-    libgomp1 \
-    libstdc++6 \
+# Apply available Ubuntu updates to the runtime base before installing dependencies.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        libcurl4 \
+        libgomp1 \
+        libstdc++6 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /src/build/bin/llama-server /usr/local/bin/llama-server
