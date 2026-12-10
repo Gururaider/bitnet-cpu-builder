@@ -1,4 +1,4 @@
 # Runtime dependencies for the BitNet API Adapter.
 # Keep these versions aligned with the tested Windows deployment.
-fastapi==0.165.0
+fastapi==0.165.2
 uvicorn==0.55.0
