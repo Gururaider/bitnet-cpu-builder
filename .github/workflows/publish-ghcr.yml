@@ -59,6 +59,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: true
+          sbom: true
 
       - name: Generate image build-provenance attestation
         uses: actions/attest@v4
