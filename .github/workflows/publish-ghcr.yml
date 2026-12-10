@@ -91,7 +91,7 @@ jobs:
 
       - name: Upload vulnerability scan report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bitnet-cpu-builder-vulnerability-scan
           path: grype-sbom-scan.txt
