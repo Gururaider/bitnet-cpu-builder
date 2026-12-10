@@ -108,7 +108,7 @@ p = Path("/src/3rdparty/llama.cpp/ggml/src/ggml-cpu/llamafile/sgemm.cpp")
 s = p.read_text()
 
 matches = list(re.finditer(
-    r'\\bbool\\s+llamafile_sgemm_i2s\\s*\\(',
+    r'\bbool\s+llamafile_sgemm_i2s\s*\(',
     s
 ))
 
@@ -157,7 +157,7 @@ replacement = signature + """ {
 s = s[:start] + replacement + s[end:]
 
 check = re.search(
-    r'\\bbool\\s+llamafile_sgemm_i2s\\s*\\([^)]*\\)\\s*\\{[^}]*return false;',
+    r'\bbool\s+llamafile_sgemm_i2s\s*\([^)]*\)\s*\{[^}]*return false;',
     s,
     re.S
 )
