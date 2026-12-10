@@ -196,8 +196,6 @@ RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
-        libcurl4 \
-        libgomp1 \
         libstdc++6 \
     && rm -rf /var/lib/apt/lists/*
 
